@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Colossal: squid to California</title>
-<meta name="claude:search" content="A mobile ocean survival game where you play a colossal squid that starts as a tiny juvenile in the abyss and grows by eating smaller sea creatures. Tap to steer, double tap to jet-dash, fight off hunting sperm whales and gather materials to build a suit for life on land. Five levels rise from the dark deep sea to a sunlit kelp forest and a California beach. Similar to feeding-frenzy and grow-to-survive arcade games.">
+<meta name="claude:search" content="A mobile ocean survival game where you play a colossal squid that starts as a tiny juvenile in the abyss and grows by eating smaller sea creatures. Tap to steer, double tap to jet-dash, fight off hunting sperm whales and gather materials to build a suit for life on land. Five levels rise from the dark deep sea to a sunlit kelp forest and a California beach. Swimming fast and growing big raises a noise meter that draws sharks, rival squid and whales into battles. Similar to feeding-frenzy and grow-to-survive arcade games.">
 <meta name="theme-color" content="#01040a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -19,10 +19,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #lvl small{display:block;font:600 13px Barlow;opacity:.75}
 #miles{font:600 13px Barlow;opacity:.85;text-align:right}
 #miles b{font:700 18px 'Barlow Condensed';color:var(--foam);display:block}
-.bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .bar{position:relative;height:16px;border-radius:9px;background:#0009;overflow:hidden;border:1px solid #ffffff22}
 .bar i{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,#c22d1f,#ff6a4d);border-radius:9px}
 .bar.en i{background:linear-gradient(90deg,#1b8a92,#9fe7e4)}
+.bar.nz i{background:linear-gradient(90deg,#8a5a10,#ffc44a);transition:width .2s}
+.bar.nz.hot{border-color:#ffc44a;animation:hot .6s ease-in-out infinite alternate}
+@keyframes hot{to{box-shadow:0 0 10px #ffc44a}}
+@media(prefers-reduced-motion:reduce){.bar.nz.hot{animation:none}}
 .bar span{position:relative;display:block;font:600 11px/15px Barlow;padding-left:8px}
 .goals{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .goal{background:#0008;border:1px solid #ffffff1f;border-radius:20px;padding:3px 10px;font:600 13px Barlow}
@@ -57,9 +61,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 <canvas id="c"></canvas>
 <div id="hud">
   <div class="row"><div id="lvl"></div><div id="miles"></div></div>
-  <div class="bars"><div class="bar"><i id="hpb"></i><span>Health</span></div><div class="bar en"><i id="enb"></i><span>Jet</span></div></div>
+  <div class="bars"><div class="bar"><i id="hpb"></i><span>Health</span></div><div class="bar en"><i id="enb"></i><span>Jet</span></div><div class="bar nz" id="nz"><i id="nzb"></i><span>Noise</span></div></div>
   <div class="goals"><div class="goal" id="gSize"></div><div class="goal" id="gMat"></div></div>
-  <div id="boss">SPERM WHALE<div class="bar"><i id="bossb"></i></div></div>
+  <div id="boss"><span id="bossN">SPERM WHALE</span><div class="bar"><i id="bossb"></i></div></div>
 </div>
 <button id="mute" type="button">Sound on</button>
 <div id="toast"></div>
@@ -68,7 +72,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
   <p class="k">A survival odyssey from 3,000 m down</p>
   <h1>Colossal<br><em>to California</em></h1>
   <p>You hatch in the abyss as a 30 cm colossal squid. Eat anything smaller than you, survive the sperm whales, and build a suit that lets you walk out of the sea onto a California beach.</p>
-  <div class="how"><div><b>Tap</b>Swim toward where you tap</div><div><b>Double tap</b>Jet-dash to strike prey or a whale</div></div>
+  <div class="how"><div><b>Tap</b>Swim toward where you tap</div><div><b>Double tap</b>Jet-dash to strike prey or a whale</div><div style="grid-column:1/-1"><b>Noise</b>Speed and size make noise. Noise draws sperm whales, sharks and rival squid that hunt you. Win the fight or restart the level.</div></div>
   <button class="btn" id="startBtn" type="button">Dive in</button>
   <button class="btn alt" id="contBtn" type="button" style="display:none">Continue</button>
 </div></div>
@@ -106,22 +110,25 @@ const SP={
  grenadier:{min:.4,max:1.5,kind:'fish',top:'#5c5852',bot:'#b0a99e',h:.17,lv:[0,1,2]},
  squidlet:{min:.15,max:1.6,kind:'squid',c:'#c85a42',lv:[0,1,2,3]},
  tooth:{min:.7,max:2.2,kind:'fish',top:'#3c4346',bot:'#a0a7a9',h:.21,lv:[1,2,3]},
- sleeper:{min:2,max:6,kind:'shark',top:'#2e3135',bot:'#50565c',h:.16,hostile:1,lv:[1,2,3]},
+ rival:{n:'giant squid',min:.1,max:99,kind:'squid',c:'#9a3550',hostile:1,lv:[]},
+ humboldt:{n:'Humboldt squid pack leader',min:.1,max:99,kind:'squid',c:'#c8462e',hostile:1,lv:[]},
+ sleeper:{n:'Pacific sleeper shark',min:2,max:6,kind:'shark',top:'#2e3135',bot:'#50565c',h:.16,hostile:1,lv:[1,2,3]},
  oar:{min:2,max:8,kind:'oar',top:'#c9d2da',bot:'#f4f7f9',lv:[2,3]},
  sardine:{min:.12,max:.25,kind:'fish',top:'#2a5878',bot:'#eef3f6',h:.2,silver:1,lv:[3,4],school:[5,10]},
  tuna:{min:1,max:2.8,kind:'fish',top:'#132d4a',bot:'#dde2e6',h:.27,silver:1,lv:[3,4]},
  mola:{min:1.2,max:3.2,kind:'mola',top:'#7d8a94',bot:'#c9d0d4',lv:[3,4]},
  seal:{min:1.5,max:2.6,kind:'seal',top:'#4a3526',bot:'#8f6f54',lv:[4]},
  leopard:{min:1,max:1.9,kind:'shark',top:'#8f8672',bot:'#ddd7c7',h:.14,spots:1,lv:[4]},
- white:{min:3.5,max:6.1,kind:'shark',top:'#56616b',bot:'#f0f2f2',h:.21,hostile:1,lv:[3,4]},
+ white:{n:'great white shark',min:3.5,max:6.1,kind:'shark',top:'#56616b',bot:'#f0f2f2',h:.21,hostile:1,lv:[3,4]},
 };
+const PRED=[['rival','sleeper'],['rival','sleeper'],['rival','sleeper','white'],['humboldt','white','rival'],['white','humboldt']];
 const RAD={fish:.17,eel:.08,angler:.3,shark:.15,oar:.07,mola:.33,seal:.18,shrimp:.15,jelly:.3,squid:.14};
 
 /* ---------- state ---------- */
 let state='title',level=0,T=0,paused=false;
 let sq,creatures=[],whales=[],mats=[],parts=[],rings=[],texts=[],inks=[],taps=[],snow=[];
 let cam={x:0,y:0,view:2},ppm=100,viewR=10,shake=0,hurtFlash=0;
-let matsHave=0,levelStartL=.3,whaleTimer=0,suit=0,winT=0,lastEnLow=0;
+let heat=0,predTimer=14,heatWarn=-99,matsHave=0,levelStartL=.3,whaleTimer=0,suit=0,winT=0,lastEnLow=0;
 for(let i=0;i<140;i++)snow.push({x:Math.random(),y:Math.random(),z:rnd(.15,1),r:rnd(.4,1.6),s:rnd(.2,1)});
 
 function newSquid(L){
@@ -187,14 +194,14 @@ function startLevel(){
   hideCard();state='intro';
   card(`<p class="k">Level ${level+1} of 5 · ${l.depth}</p><h2>${l.name}</h2>
    <ul><li><b>Grow</b> to ${l.target} m (now ${sq.L.toFixed(2)} m)</li><li><b>Collect</b> ${l.need} × ${MAT[l.mat].n}${l.mat==='amber'?' (drifting, or dropped by beaten whales)':''}</li><li><b>Builds</b> ${l.part}</li></ul>
-   <p>${level===0?'Eat anything smaller than you. Red-ringed creatures are bigger: avoid them. When a sperm whale\'s clicks turn red, it is about to lunge. Double tap into it to fight back.':'Sperm whales hunt more often from here on. Follow the glowing arrow to the next material.'}</p>`,
+   <p>${level===0?'Eat anything smaller than you. Red-ringed creatures are bigger: avoid them. When a sperm whale\'s clicks turn red, it is about to lunge. Double tap into it to fight back. Watch your Noise meter: dashing and growing big draw hunters to you.':'Sperm whales hunt more often from here on. The more noise you make, the more whales, sharks and rival squid come for you. Follow the glowing arrow to the next material.'}</p>`,
    [{t:'Swim',f:()=>{hideCard();beginPlay()}}]);
 }
 function beginPlay(){
   state='play';levelStartL=sq.L;matsHave=0;creatures=[];whales=[];mats=[];parts=[];rings=[];texts=[];inks=[];
   sq.x=0;sq.y=0;sq.hp=100;sq.en=100;sq.dash=0;sq.inv=1.5;sq.kx=sq.ky=0;
   for(const a of sq.arms)for(const p of a.p){p.x=sq.x-.3*sq.L;p.y=sq.y}
-  whaleTimer=LV[level].whale[1];
+  whaleTimer=LV[level].whale[1];heat=0;predTimer=14;
   cam.view=sq.L*6.5;updateCam(0,true);
   for(let i=0;i<14;i++)spawnCreature(true);
   $('hud').style.display='block';$('mute').style.display='block';
@@ -208,6 +215,7 @@ function spawnCreature(near){
   const [k,s]=c[Math.random()*c.length|0];
   const lo=Math.max(s.min,L*.1),hi=Math.min(s.max,L*1.8);if(lo>hi)return;
   let len=(Math.random()<.72&&lo<L*.7)?rnd(lo,Math.min(hi,L*.7)):rnd(lo,hi);
+  if(s.hostile&&len>L*.85){if(lo>L*.75)return;len=rnd(lo,L*.75)}
   const a=rnd(0,TAU),d=near?rnd(viewR*.45,viewR*1.3):rnd(viewR*.85,viewR*1.4);
   const x=sq.x+Math.cos(a)*d,y=sq.y+Math.sin(a)*d,n=s.school?ri(s.school[0],s.school[1]):1,dir=rnd(0,TAU);
   for(let i=0;i<n;i++){
@@ -272,8 +280,8 @@ function damage(n,fromX,fromY,msg){
 }
 function die(msg){
   state='dead';sq.hp=0;$('hud').style.display='none';$('mute').style.display='none';
-  card(`<p class="k">${LV[level].name}</p><h2>${msg||'You were eaten'}</h2><p>Sperm whales have hunted colossal squid for millions of years. Try again from the start of this level at ${levelStartL.toFixed(2)} m.</p><p>Tip: when the clicks turn red and fast, double tap straight into the whale's head to strike first, or double tap sideways to dodge.</p>`,
-    [{t:'Try again',f:()=>{sq=newSquid(levelStartL);hideCard();beginPlay()}},{t:'Back to title',alt:1,f:()=>{hideCard();showTitle()}}]);
+  card(`<p class="k">${LV[level].name} · battle lost</p><h2>Game over</h2><p><b>${msg||'You were eaten'}.</b></p><p>You restart this level from the beginning at ${fmtLen(levelStartL)}, with its materials uncollected.</p><p>Tip: keep the Noise meter low when you are hurt. Strike a hunter just as it lunges for a counter hit.</p><p>Tip: when the clicks turn red and fast, double tap straight into the whale's head to strike first, or double tap sideways to dodge.</p>`,
+    [{t:'Restart level',f:()=>{sq=newSquid(levelStartL);hideCard();beginPlay()}},{t:'Back to title',alt:1,f:()=>{hideCard();showTitle()}}]);
 }
 function levelDone(){
   state='done';$('hud').style.display='none';$('mute').style.display='none';suit=Math.max(suit,level+1);sfx.win();
@@ -323,6 +331,7 @@ function update(dt){
   for(const c of creatures){
     c.t+=dt;c.cd-=dt;
     const dx=sq.x-c.x,dy=sq.y-c.y,d=hyp(dx,dy),edible=c.len<L*.8,host=c.s.hostile&&c.len>L*.9;
+    if(host||(c.pred&&(c.st==='flee'||c.st==='leave'))){if(!c.pred)initPred(c);updatePred(c,dt,cruise,scx,scy,sR,d);if(state!=='play')return;continue}
     let ta=c.wa,sp;
     const base=Math.min(c.len*1.2+L*.15,cruise*.55);
     if(c.s.kind==='jelly'){sp=c.len*.25;ta=-Math.PI/2+Math.sin(c.t*.3+c.bob)*1.2}
@@ -356,8 +365,14 @@ function update(dt){
   }
   mats=mats.filter(m=>!m.dead);
   // whales
-  whaleTimer-=dt;
-  if(whaleTimer<=0){whaleTimer=lv.whale[2]*rnd(.8,1.2);if(whales.filter(w=>w.st!=='leave').length<lv.whale[0])spawnWhale()}
+  const sizeR=clamp(sq.L/lv.target,0,1.2);
+  if(sq.dash>0)heat+=75*dt;
+  heat+=(25*sizeR+4*level-heat)*(1-Math.exp(-dt*.22));heat=clamp(heat,0,100);
+  if(heat>70&&T-heatWarn>20){heatWarn=T;toast('Your thrashing is drawing hunters!')}
+  predTimer-=dt*(.25+heat/30);
+  if(predTimer<=0){predTimer=rnd(12,18);if(creatures.filter(c=>c.pred&&c.st!=='leave'&&c.st!=='flee').length<Math.min(level>=2?3:2,1+Math.floor(heat/40)))spawnPredator()}
+  whaleTimer-=dt*(.6+heat/40);
+  if(whaleTimer<=0){whaleTimer=lv.whale[2]*rnd(.8,1.2);if(whales.filter(w=>w.st!=='leave').length<lv.whale[0]+(level>=1&&heat>85?1:0))spawnWhale()}
   for(const w of whales)updateWhale(w,dt,cruise,scx,scy,sR);
   whales=whales.filter(w=>!w.dead);
   // fx
@@ -429,6 +444,53 @@ function updateWhale(w,dt,cruise,scx,scy,sR){
       }
     }else{const a=Math.atan2(scy-py,scx-px);sq.x+=Math.cos(a)*(br+sR-bd);sq.y+=Math.sin(a)*(br+sR-bd)}
   }
+}
+function initPred(c){c.pred=1;c.maxhp=c.hp=35*(c.len/sq.L)+12*level;c.st='stalk';c.stT=0;c.stun=0;c.hitCd=0;c.flash=0;c.give=rnd(25,40)}
+function spawnPredator(){
+  const k=PRED[level][Math.random()*PRED[level].length|0],s=SP[k];
+  const len=sq.L*rnd(1.05,1.5),a=rnd(0,TAU),d=viewR*rnd(1.1,1.4);
+  const c={k,s,len,x:sq.x+Math.cos(a)*d,y:sq.y+Math.sin(a)*d,a:a+Math.PI,wa:a+Math.PI,t:0,wf:8,v:0,cd:0,bob:rnd(0,TAU)};
+  initPred(c);creatures.push(c);toast(`A ${s.n} heard you…`);
+}
+function updatePred(c,dt,cruise,scx,scy,sR,d){
+  const toS=Math.atan2(sq.y-c.y,sq.x-c.x),n=c.s.n;
+  c.stT-=dt;c.stun-=dt;c.hitCd-=dt;c.flash-=dt;c.give-=dt*(d>sq.L*6?2:heat>60?.4:1);
+  let ta=toS,sp=cruise*(.68+heat/700),turn=2.2;
+  if(c.st==='stalk'){
+    if(d<c.len*1.1+sq.L*.8&&Math.abs(angDiff(c.a,toS))<.5&&c.stun<=0){c.st='windup';c.stT=.55;sfx.click(.14)}
+    if(c.give<=0&&d>viewR*.8)c.st='leave';
+  }else if(c.st==='windup'){sp=cruise*.3;turn=3.5;if(c.stT<=0){c.st='lunge';c.stT=.6;c.ca=toS}}
+  else if(c.st==='lunge'){
+    sp=cruise*(2.1+.08*level);turn=.6;ta=c.ca;
+    const hx=c.x+Math.cos(c.a)*c.len*.4,hy=c.y+Math.sin(c.a)*c.len*.4;
+    if(hyp(hx-scx,hy-scy)<c.len*.1+sR&&sq.dash<=0&&sq.inv<=0){
+      damage((12+3*level)*clamp(c.len/sq.L,.8,1.6),hx,hy,(c.s.kind==='squid'?'Torn apart by a ':'Killed by a ')+n);sfx.bite();c.st='recover';c.stT=1.2;
+      if(state!=='play')return;
+    }
+    if(c.stT<=0){c.st='recover';c.stT=1}
+  }else if(c.st==='recover'){sp=cruise*.5;turn=1.5;if(c.stT<=0)c.st='stalk'}
+  else{ta=toS+Math.PI;sp=cruise*(c.st==='flee'?1.2:.9)}
+  if(c.stun>0)sp*=.3;
+  c.a+=clamp(angDiff(c.a,ta),-turn*dt,turn*dt);
+  c.v=lerp(c.v,sp,1-Math.exp(-dt*(c.st==='lunge'?7:3)));
+  c.x+=Math.cos(c.a)*c.v*dt;c.y+=Math.sin(c.a)*c.v*dt;c.wf=c.st==='lunge'?16:9;
+  if(d>viewR*3){c.dead=1;return}
+  const ca=Math.cos(c.a),sa=Math.sin(c.a),al=clamp((scx-c.x)*ca+(scy-c.y)*sa,-c.len*.4,c.len*.45);
+  const px=c.x+ca*al,py=c.y+sa*al,bd=hyp(scx-px,scy-py),br=c.len*RAD[c.s.kind];
+  if(bd>=br+sR)return;
+  if(sq.dash>0&&c.hitCd<=0&&c.st!=='flee'&&c.st!=='leave'){
+    const counter=c.st==='windup'||c.st==='lunge';
+    const dmg=(18+3*level)*(counter?1.6:1)*clamp(sq.L/c.len,.7,1.3);
+    c.hp-=dmg;c.hitCd=.45;c.stun=.7;c.flash=.25;shake=.25;sfx.hit();
+    if(counter){c.st='recover';c.stT=1.2}
+    texts.push({x:px,y:py,t:(counter?'Counter! -':'-')+Math.round(dmg),c:'#fff2c0',life:1.2});
+    const a=Math.atan2(scy-py,scx-px);sq.kx=Math.cos(a)*sq.L*3;sq.ky=Math.sin(a)*sq.L*3;sq.dash=0;sq.inv=Math.max(sq.inv,.4);
+    for(let i=0;i<12;i++)parts.push({x:px,y:py,vx:rnd(-1,1)*sq.L,vy:rnd(-1,1)*sq.L,life:.7,max:.7,r:sq.L*.03,k:'bit'});
+    if(c.hp<=0){
+      c.dead=1;grow(.8*(c.len*.5)**2);sq.hp=Math.min(100,sq.hp+30);sfx.win();toast(`You beat the ${n} and ate it!`);
+      texts.push({x:c.x,y:c.y,t:'Victory',c:'#ffd27a',life:2});
+    }else if(c.hp<c.maxhp*.25&&Math.random()<.5){c.st='flee';toast(`The ${n} retreats`)}
+  }else{const a=Math.atan2(scy-py,scx-px);sq.x+=Math.cos(a)*(br+sR-bd);sq.y+=Math.sin(a)*(br+sR-bd)}
 }
 function grow(a2){const t=LV[level].target,k=sq.L>=t?.2:1;sq.L=Math.min(Math.max(sq.L,t*1.15),Math.sqrt(sq.L*sq.L+a2*k))}
 function fmtLen(m){return m<1?(m*100).toFixed(1)+' cm':m.toFixed(2)+' m'}
@@ -648,10 +710,19 @@ function drawCreature(c){
     }
   }
   ctx.restore();
+  if(c.pred&&s.kind==='squid'){const[x,y]=toW(c,len,-.01,-.01);glow(x,y,len*.07,'#ff3030',.85)}
   if(s.photo){for(let i=0;i<5;i++){const[x,y]=toW(c,len,.3-i*.13,s.h*.33);glow(x,y,len*.05,s.photo,.7)}}
 }
 function drawRing(c){
   // size cue: red ring around creatures you cannot eat
+  if(c.pred){
+    const wu=c.st==='windup'||c.st==='lunge',pl=.5+.5*Math.sin(T*20);
+    ctx.strokeStyle=wu?`rgba(255,60,40,${.6+.4*pl})`:'rgba(255,70,50,.5)';ctx.lineWidth=sq.L*(wu?.025:.012);
+    ctx.beginPath();ctx.ellipse(c.x,c.y,c.len*.6,c.len*.3,c.a,0,TAU);ctx.stroke();
+    const bw=c.len*.5,by=c.y-c.len*.38;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(c.x-bw/2,by,bw,sq.L*.035);
+    ctx.fillStyle=c.flash>0?'#fff':'#ff6a4d';ctx.fillRect(c.x-bw/2,by,bw*clamp(c.hp/c.maxhp,0,1),sq.L*.035);
+    return;
+  }
   if(c.len<sq.L*.8||c.s.kind==='jelly')return;
   if(hyp(c.x-sq.x,c.y-sq.y)>sq.L*6)return;
   ctx.strokeStyle=c.s.hostile?'rgba(255,70,50,.55)':'rgba(255,150,120,.3)';ctx.lineWidth=sq.L*.012;ctx.setLineDash([sq.L*.04,sq.L*.03]);
@@ -752,23 +823,27 @@ function drawHUDcanvas(){
   let best=null,bd=1e9;for(const m of mats){const d=hyp(m.x-sq.x,m.y-sq.y);if(d<bd){bd=d;best=m}}
   if(best)edgeArrow(best.x,best.y,MAT[best.type].c,Math.round(bd)+' m');
   for(const w of whales)if(w.st!=='leave'&&w.st!=='flee')edgeArrow(w.x,w.y,'#ff4a3a','Whale');
+  for(const c of creatures)if(c.pred&&c.st!=='leave'&&c.st!=='flee'&&hyp(c.x-sq.x,c.y-sq.y)<viewR*1.6)edgeArrow(c.x,c.y,'#ff9a3a',c.s.kind==='squid'?'Squid':'Shark');
   if(hurtFlash>0){ctx.fillStyle=`rgba(200,0,0,${hurtFlash*.35})`;ctx.fillRect(0,0,W,H)}
   const v=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.45)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
 }
 let hudCache='';
 function updateHUD(){
   const l=LV[level];
-  const key=[level,Math.round(sq.hp),Math.round(sq.en),sq.L.toFixed(3),matsHave].join();
+  const key=[level,Math.round(sq.hp),Math.round(sq.en),Math.round(heat),sq.L.toFixed(3),matsHave].join();
   if(key!==hudCache){
     hudCache=key;
     $('lvl').innerHTML=`${level+1}. ${l.name}<small>${l.depth}</small>`;
     $('miles').innerHTML=`<b>${l.miles.toLocaleString()} mi</b>to California`;
-    $('hpb').style.width=clamp(sq.hp,0,100)+'%';$('enb').style.width=sq.en+'%';
+    $('hpb').style.width=clamp(sq.hp,0,100)+'%';$('enb').style.width=sq.en+'%';$('nzb').style.width=heat+'%';$('nz').classList.toggle('hot',heat>70);
     const gs=$('gSize');gs.textContent=`Size ${fmtLen(sq.L)} / ${l.target} m`;gs.className='goal'+(sq.L>=l.target?' ok':'');
     const gm=$('gMat');gm.textContent=`${MAT[l.mat].pl} ${Math.min(matsHave,l.need)} / ${l.need}`;gm.className='goal'+(matsHave>=l.need?' ok':'');
   }
-  const eng=whales.find(w=>w.st!=='leave'&&w.st!=='flee'&&hyp(w.x-sq.x,w.y-sq.y)<viewR*1.3);
-  $('boss').style.display=eng?'block':'none';if(eng)$('bossb').style.width=clamp(eng.hp/eng.maxhp*100,0,100)+'%';
+  let eng=null,ed=1e9;
+  for(const w of whales){const dd=hyp(w.x-sq.x,w.y-sq.y);if(w.st!=='leave'&&w.st!=='flee'&&dd<viewR*1.3&&dd<ed){ed=dd;eng=w}}
+  for(const c of creatures){const dd=hyp(c.x-sq.x,c.y-sq.y);if(c.pred&&c.st!=='leave'&&c.st!=='flee'&&dd<viewR&&dd<ed){ed=dd;eng=c}}
+  $('boss').style.display=eng?'block':'none';
+  if(eng){$('bossb').style.width=clamp(eng.hp/eng.maxhp*100,0,100)+'%';const nm=eng.s?eng.s.n:'sperm whale';if($('bossN').textContent!==nm.toUpperCase())$('bossN').textContent=nm.toUpperCase()}
 }
 
 /* ---------- beach ending ---------- */
@@ -852,7 +927,7 @@ requestAnimationFrame(loop);
 function showTitle(){state='title';$('hud').style.display='none';$('mute').style.display='none';$('title').classList.add('on');const s=load();$('contBtn').style.display=s&&s.level>0?'block':'none'}
 $('startBtn').onclick=()=>{initAudio();$('title').classList.remove('on');level=0;suit=0;sq=newSquid(.3);startLevel()};
 $('contBtn').onclick=()=>{initAudio();const s=load();$('title').classList.remove('on');level=clamp(s.level,0,LV.length-1);suit=s.suit||level;sq=newSquid(s.L||.3);startLevel()};
-window.__game={set spd(v){SPD=v},steer(a,d){sq.ta=a;if(d)dash(a)},get mats(){return mats},get level(){return level},get state(){return state},get sq(){return sq},get whales(){return whales},get creatures(){return creatures},setLevel(l){level=l},win(){level=4;sq.L=13;matsHave=9}};
+window.__game={get heat(){return heat},set spd(v){SPD=v},steer(a,d){sq.ta=a;if(d)dash(a)},get mats(){return mats},get level(){return level},get state(){return state},get sq(){return sq},get whales(){return whales},get creatures(){return creatures},setLevel(l){level=l},win(){level=4;sq.L=13;matsHave=9}};
 }
 </script>
 </body>
