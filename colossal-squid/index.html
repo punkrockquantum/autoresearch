@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Colossal: squid to California</title>
-<meta name="claude:search" content="A mobile ocean survival game where you play a colossal squid that starts as a tiny juvenile in the abyss and grows by eating smaller sea creatures. Tap to steer, double tap to jet-dash, fight off hunting sperm whales and gather materials to build a suit for life on land. Five levels rise from the dark deep sea to a sunlit kelp forest and a California beach. Swimming fast and growing big raises a noise meter that draws sharks, rival squid and whales into battles. Similar to feeding-frenzy and grow-to-survive arcade games.">
+<meta name="claude:search" content="A mobile ocean survival game where you play a colossal squid that starts as a tiny juvenile in the abyss and grows by eating smaller sea creatures. Tap to steer, double tap to jet-dash, fight off hunting sperm whales and gather materials to build a suit for life on land. Five levels rise from the dark deep sea to a sunlit kelp forest and a California beach. It has a generative underwater soundtrack that builds during battles. Swimming fast and growing big raises a noise meter that draws sharks, rival squid and whales into battles. Similar to feeding-frenzy and grow-to-survive arcade games.">
 <meta name="theme-color" content="#01040a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -33,7 +33,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 .goal.ok{border-color:#9fe7e4;color:#9fe7e4}
 #boss{margin:6px auto 0;max-width:320px;display:none;text-align:center;font:700 13px 'Barlow Condensed';letter-spacing:.04em}
 #boss .bar i{background:linear-gradient(90deg,#6b625c,#d8cfc6)}
-#mute{position:fixed;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);display:none;min-height:44px;min-width:44px;padding:0 12px;border-radius:22px;border:1px solid #ffffff33;background:#0008;color:var(--ink);font:600 13px Barlow}
+#aud{position:fixed;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);display:none;gap:8px}
+#aud button{min-height:44px;min-width:44px;padding:0 12px;border-radius:22px;border:1px solid #ffffff33;background:#0008;color:var(--ink);font:600 13px Barlow}
 .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);background:radial-gradient(ellipse at 50% 40%,#04142a99,#01040ae6);overflow:auto}
 .ov.on{display:flex}
 .card{width:100%;max-width:430px;text-align:center}
@@ -49,7 +50,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 .card li.done b{color:var(--coral)}
 .btn{display:block;width:100%;min-height:52px;margin-top:12px;border:0;border-radius:26px;background:var(--coral);color:#1a0300;font:700 22px 'Barlow Condensed',sans-serif;letter-spacing:.03em;cursor:pointer}
 .btn.alt{background:#ffffff14;color:var(--ink);border:1px solid #ffffff33}
-.btn:focus-visible,#mute:focus-visible{outline:3px solid var(--foam);outline-offset:2px}
+.btn:focus-visible,#aud button:focus-visible{outline:3px solid var(--foam);outline-offset:2px}
 .how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:14px 0}
 .how div{background:#ffffff0d;border-radius:12px;padding:10px;font-size:14px}
 .how b{display:block;font:700 18px 'Barlow Condensed';color:var(--foam)}
@@ -62,10 +63,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 <div id="hud">
   <div class="row"><div id="lvl"></div><div id="miles"></div></div>
   <div class="bars"><div class="bar"><i id="hpb"></i><span>Health</span></div><div class="bar en"><i id="enb"></i><span>Jet</span></div><div class="bar nz" id="nz"><i id="nzb"></i><span>Noise</span></div></div>
-  <div class="goals"><div class="goal" id="gSize"></div><div class="goal" id="gMat"></div></div>
+  <div class="goals"><div class="goal" id="gSize"></div><div class="goal" id="gMat"></div><div class="goal" id="gStr"></div></div>
   <div id="boss"><span id="bossN">SPERM WHALE</span><div class="bar"><i id="bossb"></i></div></div>
 </div>
-<button id="mute" type="button">Sound on</button>
+<div id="aud"><button id="music" type="button">Music on</button><button id="sound" type="button">Sound on</button></div>
 <div id="toast"></div>
 
 <div class="ov on" id="title"><div class="card">
@@ -128,52 +129,127 @@ const RAD={fish:.17,eel:.08,angler:.3,shark:.15,oar:.07,mola:.33,seal:.18,shrimp
 let state='title',level=0,T=0,paused=false;
 let sq,creatures=[],whales=[],mats=[],parts=[],rings=[],texts=[],inks=[],taps=[],snow=[];
 let cam={x:0,y:0,view:2},ppm=100,viewR=10,shake=0,hurtFlash=0;
-let heat=0,predTimer=14,heatWarn=-99,matsHave=0,levelStartL=.3,whaleTimer=0,suit=0,winT=0,lastEnLow=0;
+let heat=0,levelStartStr=1,predTimer=14,heatWarn=-99,matsHave=0,levelStartL=.3,whaleTimer=0,suit=0,winT=0,lastEnLow=0;
 for(let i=0;i<140;i++)snow.push({x:Math.random(),y:Math.random(),z:rnd(.15,1),r:rnd(.4,1.6),s:rnd(.2,1)});
 
-function newSquid(L){
-  const s={x:0,y:0,a:0,ta:0,v:0,L,hp:100,en:100,dash:0,dashCd:0,inv:0,hurt:0,kx:0,ky:0,lastHit:99,eat:0,spots:[],arms:[]};
+function newSquid(L,str=1){
+  const s={x:0,y:0,a:0,ta:0,v:0,L,str,hp:100,en:100,dash:0,dashCd:0,inv:0,hurt:0,kx:0,ky:0,lastHit:99,eat:0,spots:[],arms:[]};
   for(let i=0;i<46;i++){const x=rnd(.03,.45),hw=.085*Math.sin(Math.PI*clamp((x+.02)/.52,0,1))**.6;s.spots.push({x,y:rnd(-hw,hw)*.9,r:rnd(.004,.012),p:rnd(0,TAU)})}
   for(let j=0;j<10;j++){const ten=j===3||j===6;const n=ten?16:11;const arm={ten,len:ten?.95:.46,n,off:(j/9-.5)*.075,spread:(j/9-.5)*(ten?.35:1.1),ph:rnd(0,TAU),p:[]};for(let i=0;i<=n;i++)arm.p.push({x:-i*.05*L,y:0});s.arms.push(arm)}
   return s;
 }
 
 /* ---------- audio ---------- */
-let AC=null,master=null,muted=false;
+let AC=null,master=null,sfxBus=null,musBus=null,echo=null,sfxOn=true,musOn=true;
+let song=0,step=0,nextT=0,battleI=0,battleTarget=0,hbT=0,gullT=3;
+try{const p=JSON.parse(localStorage.getItem('colossal-squid-audio')||'{}');if(p.s===false)sfxOn=false;if(p.m===false)musOn=false}catch(e){}
+const mf=n=>440*2**((n-69)/12);
+const SONGS=[
+ {bpm:52,root:38,prog:[[0,3,7],[-4,0,3],[-2,2,5],[-5,-2,3]],scale:[0,3,5,7,10],mel:.18,cut:420,pv:.03,lead:'sine',whale:1},
+ {bpm:58,root:40,prog:[[0,3,7],[-4,0,3],[1,5,8],[-2,2,7]],scale:[0,1,3,5,7,8,10],mel:.22,cut:600,pv:.03,lead:'sine',whale:1},
+ {bpm:64,root:41,prog:[[0,3,7],[-4,0,3],[-7,-3,0],[-2,2,5]],scale:[0,2,3,5,7,8,10],mel:.3,cut:900,pv:.028,lead:'triangle',whale:1},
+ {bpm:72,root:43,prog:[[0,4,7],[-3,0,4],[-7,-3,0],[-5,-1,2]],scale:[0,2,4,7,9],mel:.38,cut:1400,pv:.025,lead:'triangle'},
+ {bpm:80,root:45,prog:[[0,4,7],[-5,-1,2],[-3,0,4],[-7,-3,0]],scale:[0,2,4,7,9],mel:.42,cut:2000,pv:.022,lead:'triangle',pluck:.5},
+ {bpm:96,root:48,prog:[[0,4,7],[5,9,12],[-3,0,4],[7,11,14]],scale:[0,2,4,7,9],mel:.5,cut:2600,pv:.018,lead:'triangle',pluck:1,beach:1},
+];
 function initAudio(){
-  if(AC)return;
+  if(AC){if(AC.state!=='running')AC.resume();return}
   try{
-    AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.55;master.connect(AC.destination);
-    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let b=0;
-    for(let i=0;i<len;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*3}
-    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();g.gain.value=.35;
-    src.connect(f);f.connect(g);g.connect(master);src.start();
+    AC=new(window.AudioContext||window.webkitAudioContext)();
+    master=AC.createGain();master.gain.value=.9;
+    const comp=AC.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;master.connect(comp);comp.connect(AC.destination);
+    sfxBus=AC.createGain();sfxBus.gain.value=sfxOn?.75:0;sfxBus.connect(master);
+    musBus=AC.createGain();musBus.gain.value=musOn?.5:0;musBus.connect(master);
+    echo=AC.createDelay(1);echo.delayTime.value=.38;const fb=AC.createGain();fb.gain.value=.38;const el=AC.createBiquadFilter();el.type='lowpass';el.frequency.value=1800;
+    echo.connect(el);el.connect(fb);fb.connect(echo);el.connect(musBus);
+    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let v=0;
+    for(let i=0;i<len;i++){v=(v+.02*(Math.random()*2-1))/1.02;d[i]=v*3}
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=260;const g=AC.createGain();g.gain.value=.3;
+    src.connect(fl);fl.connect(g);g.connect(sfxBus);src.start();
+    nextT=AC.currentTime+.1;setInterval(sched,40);
   }catch(e){AC=null}
 }
-function tone(f,dur,type='sine',vol=.2,slide=0){
-  if(!AC||muted)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
-  o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+dur);
-  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02);
+function note(t,f,dur,o={}){
+  const{type='sine',vol=.1,a=.008,bus=sfxBus,slide=0,cut=0,q=0,send=0,det=0}=o;
+  const os=AC.createOscillator(),g=AC.createGain();os.type=type;os.frequency.setValueAtTime(f,t);if(det)os.detune.value=det;
+  if(slide)os.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+dur);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  let n=os;if(cut){const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=cut;if(q)fl.Q.value=q;os.connect(fl);n=fl}
+  n.connect(g);g.connect(bus);if(send){const sg=AC.createGain();sg.gain.value=send;g.connect(sg);sg.connect(echo)}
+  os.start(t);os.stop(t+dur+.05);return os;
 }
-function noise(dur,vol=.2,freq=2000,type='highpass'){
-  if(!AC||muted)return;const t=AC.currentTime,n=Math.max(1,AC.sampleRate*dur|0),buf=AC.createBuffer(1,n,AC.sampleRate),d=buf.getChannelData(0);
+function noiseAt(t,dur,vol,freq,type='highpass',bus=sfxBus,sweep=0){
+  const n=Math.max(1,AC.sampleRate*dur|0),buf=AC.createBuffer(1,n,AC.sampleRate),d=buf.getChannelData(0);
   for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
-  const s=AC.createBufferSource();s.buffer=buf;const f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;const g=AC.createGain();g.gain.value=vol;
-  s.connect(f);f.connect(g);g.connect(master);s.start(t);
+  const sr=AC.createBufferSource();sr.buffer=buf;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(freq,t);
+  if(sweep)fl.frequency.exponentialRampToValueAtTime(freq*sweep,t+dur);
+  const g=AC.createGain();g.gain.value=vol;sr.connect(fl);fl.connect(g);g.connect(bus);sr.start(t);
 }
+function pad(t,f,dur,vol,cut){
+  for(const d of[-9,9]){const o=AC.createOscillator(),g=AC.createGain(),fl=AC.createBiquadFilter();o.type='sawtooth';o.frequency.value=f;o.detune.value=d;fl.type='lowpass';fl.frequency.value=cut;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+dur*.3);g.gain.setValueAtTime(vol,t+dur*.75);g.gain.linearRampToValueAtTime(0,t+dur*1.05);
+    o.connect(fl);fl.connect(g);g.connect(musBus);o.start(t);o.stop(t+dur*1.1)}
+}
+function kick(t,v,bus=musBus){note(t,130,.28,{vol:v,slide:.28,bus})}
+function whaleSong(t){
+  const o=note(t,mf(62+ri(-5,5)),3.2,{type:'sine',vol:.05,a:.8,bus:musBus,send:.7});
+  o.frequency.linearRampToValueAtTime(mf(69),t+1.2);o.frequency.linearRampToValueAtTime(mf(58),t+3);
+  const l=AC.createOscillator(),lg2=AC.createGain();l.frequency.value=5;lg2.gain.value=8;l.connect(lg2);lg2.connect(o.frequency);l.start(t);l.stop(t+3.3);
+}
+function setSong(i){if(song!==i){song=i;step=0}}
+function sched(){
+  if(!AC||AC.state!=='running')return;
+  const S=SONGS[song],sd=60/S.bpm/2;
+  if(nextT<AC.currentTime)nextT=AC.currentTime+.05;
+  while(nextT<AC.currentTime+.15){if(musOn)playStep(S,step,nextT,sd);nextT+=sd;step++}
+}
+function playStep(S,st,t,sd){
+  const ch=S.prog[Math.floor(st/16)%S.prog.length],r=S.root;
+  if(st%16===0)for(const n of ch)pad(t,mf(r+12+n),sd*16,S.pv,S.cut);
+  if(st%8===0)note(t,mf(r+ch[0]),sd*7,{type:'triangle',vol:.16,a:.05,bus:musBus});
+  if(st%2===0&&Math.random()<S.mel){const deg=S.scale[Math.random()*S.scale.length|0];note(t,mf(r+24+deg+(Math.random()<.25?12:0)),sd*rnd(2,5),{type:S.lead,vol:.055,a:.02,send:.5,bus:musBus})}
+  if(S.pluck&&[0,3,6,8,11,14].includes(st%16)&&Math.random()<S.pluck)ch.forEach((n,i)=>note(t+i*.018,mf(r+24+n),.4,{type:'triangle',vol:.04,bus:musBus,send:.15}));
+  if(S.beach){noiseAt(t,.04,st%2?.03:.05,6000,'highpass',musBus);if(st%8===0||st%8===5)kick(t,.18)}
+  if(S.whale&&st%64===24&&Math.random()<.7)whaleSong(t);
+  if(battleI>.25){
+    if(st%2===0)kick(t,.4*battleI);
+    if(st%4===2)noiseAt(t,.13,.22*battleI,1400,'bandpass',musBus);
+    noiseAt(t,.03,.05*battleI,7000,'highpass',musBus);
+    note(t,mf(r+ch[0]+(st%4<2?0:7)),sd*.85,{type:'sawtooth',vol:.07*battleI,cut:700,bus:musBus});
+    if(st%16===12)note(t,mf(r+12+ch[0]+1),sd*3,{type:'square',vol:.03*battleI,cut:1500,bus:musBus});
+  }
+}
+function tone(f,dur,type='sine',vol=.2,slide=0){if(AC&&sfxOn)note(AC.currentTime,f,dur,{type,vol,slide})}
+function noise(dur,vol=.2,freq=2000,type='highpass'){if(AC&&sfxOn)noiseAt(AC.currentTime,dur,vol,freq,type)}
+const ok=()=>AC&&sfxOn,now=()=>AC.currentTime;
 const sfx={
-  eat(){tone(rnd(300,380),.12,'sine',.22,.5);noise(.05,.08,900,'lowpass')},
-  dash(){noise(.35,.28,700,'lowpass');tone(140,.3,'sine',.12,.5)},
-  click(v=.12){noise(.012,v,3500)},
-  bite(){tone(90,.4,'sawtooth',.25,.4);noise(.25,.35,500,'lowpass')},
-  hit(){tone(70,.25,'square',.2,.5);noise(.15,.3,300,'lowpass')},
-  mat(){[660,880,1320].forEach((f,i)=>setTimeout(()=>tone(f,.35,'sine',.14),i*90))},
-  win(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.5,'triangle',.16),i*140))},
+  eat(r=.4){if(!ok())return;const t=now();noiseAt(t,.07,.18,1100+400*Math.random(),'bandpass');note(t,420-220*Math.min(1,r),.14,{vol:.22,slide:.45});note(t+.05,900+rnd(0,300),.05,{vol:.05,slide:1.6})},
+  dash(){if(!ok())return;const t=now();noiseAt(t,.4,.32,1800,'lowpass',sfxBus,.15);note(t,160,.3,{vol:.12,slide:.5});for(let i=0;i<4;i++)note(t+.05+i*.05,rnd(500,900),.05,{vol:.04,slide:1.8})},
+  click(v=.12){if(!ok())return;const t=now();noiseAt(t,.012,v,3500);note(t,90,.04,{vol:v*.6})},
+  bite(){if(!ok())return;const t=now();noiseAt(t,.25,.4,500,'lowpass');note(t,95,.4,{type:'sawtooth',vol:.25,slide:.4,cut:900});noiseAt(t+.08,.08,.3,2500,'bandpass')},
+  hit(){if(!ok())return;const t=now();note(t,75,.3,{type:'square',vol:.2,slide:.5,cut:600});noiseAt(t,.18,.35,350,'lowpass');noiseAt(t,.05,.15,3000,'bandpass')},
+  hurt(){if(!ok())return;const t=now();noiseAt(t,.6,.25,2000,'lowpass',sfxBus,.1);note(t,200,.5,{type:'sawtooth',vol:.1,slide:.5,cut:800})},
+  warn(){if(!ok())return;const t=now();note(t,220,.4,{type:'sawtooth',vol:.09,slide:2.6,cut:1800})},
+  growl(){if(!ok())return;const t=now();note(t,62,1.1,{type:'sawtooth',vol:.2,a:.15,cut:380,slide:.8});note(t,65.5,1.1,{type:'sawtooth',vol:.16,a:.15,cut:380,slide:.8});noiseAt(t,.9,.1,250,'lowpass')},
+  whale(){if(!ok())return;const t=now();for(let i=0;i<7;i++){noiseAt(t+i*.11,.012,.16,3200);note(t+i*.11,80,.04,{vol:.08})}},
+  mat(){if(!ok())return;const t=now();[660,880,1320,1760].forEach((f,i)=>note(t+i*.08,f,.5,{vol:.12,send:.4}))},
+  victory(){if(!ok())return;const t=now();noiseAt(t,.3,.25,900,'lowpass');[392,494,587,784].forEach((f,i)=>note(t+.1+i*.1,f,.5,{type:'triangle',vol:.16,send:.3}));note(t+.5,1047,.9,{type:'triangle',vol:.14,send:.4})},
+  win(){sfx.victory()},
+  fanfare(){if(!ok())return;const t=now();[[523,659,784],[587,740,880],[659,831,988,1319]].forEach((c,i)=>c.forEach(f=>note(t+i*.28,f,i===2?1.4:.3,{type:'triangle',vol:.1,send:.3})));kick(t,.3,sfxBus);kick(t+.56,.3,sfxBus)},
+  spurt(){if(!ok())return;const t=now();note(t,180,1.1,{type:'sawtooth',vol:.1,slide:6,cut:2500});for(let i=0;i<8;i++)note(t+.5+i*.06,1200+i*180,.15,{vol:.04})},
+  over(){if(!ok())return;const t=now();[440,415,392,311].forEach((f,i)=>note(t+i*.32,f,i===3?1.6:.35,{type:'sawtooth',vol:.12,cut:1100,send:.3}));note(t+.96,55,1.8,{type:'sine',vol:.25})},
+  heart(){if(!ok())return;const t=now();kick(t,.35,sfxBus);kick(t+.18,.25,sfxBus)},
+  ui(){if(!ok())return;note(now(),880,.06,{type:'triangle',vol:.08})},
+  gull(){if(!ok())return;const t=now();for(let i=0;i<2;i++)note(t+i*.22,1900,.2,{type:'triangle',vol:.03,slide:.7})},
 };
-$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';if(master)master.gain.value=muted?0:.55};
+function saveAudio(){try{localStorage.setItem('colossal-squid-audio',JSON.stringify({s:sfxOn,m:musOn}))}catch(e){}}
+function audLabels(){$('music').textContent=musOn?'Music on':'Music off';$('sound').textContent=sfxOn?'Sound on':'Sound off'}
+$('music').onclick=()=>{initAudio();musOn=!musOn;if(musBus)musBus.gain.value=musOn?.5:0;audLabels();saveAudio()};
+$('sound').onclick=()=>{initAudio();sfxOn=!sfxOn;if(sfxBus)sfxBus.gain.value=sfxOn?.75:0;audLabels();saveAudio();sfx.ui()};
+audLabels();
 
 /* ---------- save ---------- */
-function save(){try{localStorage.setItem('colossal-squid-save',JSON.stringify({level,L:sq.L,suit}))}catch(e){}}
+function save(){try{localStorage.setItem('colossal-squid-save',JSON.stringify({level,L:sq.L,suit,str:sq.str}))}catch(e){}}
 function load(){try{return JSON.parse(localStorage.getItem('colossal-squid-save')||'null')}catch(e){return null}}
 function clearSave(){try{localStorage.removeItem('colossal-squid-save')}catch(e){}}
 const saved=load();if(saved&&saved.level>0)$('contBtn').style.display='block';
@@ -183,7 +259,7 @@ let toastT=0;
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,2200)}
 function card(html,btns){
   const c=$('msgCard');c.innerHTML=html;
-  btns.forEach(b=>{const e=document.createElement('button');e.type='button';e.className='btn'+(b.alt?' alt':'');e.textContent=b.t;e.onclick=b.f;c.appendChild(e)});
+  btns.forEach(b=>{const e=document.createElement('button');e.type='button';e.className='btn'+(b.alt?' alt':'');e.textContent=b.t;e.onclick=()=>{initAudio();sfx.ui();b.f()};c.appendChild(e)});
   $('msg').classList.add('on');
 }
 function hideCard(){$('msg').classList.remove('on')}
@@ -193,18 +269,18 @@ function startLevel(){
   const l=LV[level];
   hideCard();state='intro';
   card(`<p class="k">Level ${level+1} of 5 · ${l.depth}</p><h2>${l.name}</h2>
-   <ul><li><b>Grow</b> to ${l.target} m (now ${sq.L.toFixed(2)} m)</li><li><b>Collect</b> ${l.need} × ${MAT[l.mat].n}${l.mat==='amber'?' (drifting, or dropped by beaten whales)':''}</li><li><b>Builds</b> ${l.part}</li></ul>
+   <ul><li><b>Grow</b> to ${l.target} m (now ${sq.L.toFixed(2)} m)</li><li><b>Collect</b> ${l.need} × ${MAT[l.mat].n}${l.mat==='amber'?' (drifting, or dropped by beaten whales)':''}</li><li><b>Builds</b> ${l.part}</li><li><b>Strength</b> ×${sq.str.toFixed(2)}: beat bigger hunters to raise it</li></ul>
    <p>${level===0?'Eat anything smaller than you. Red-ringed creatures are bigger: avoid them. When a sperm whale\'s clicks turn red, it is about to lunge. Double tap into it to fight back. Watch your Noise meter: dashing and growing big draw hunters to you.':'Sperm whales hunt more often from here on. The more noise you make, the more whales, sharks and rival squid come for you. Follow the glowing arrow to the next material.'}</p>`,
    [{t:'Swim',f:()=>{hideCard();beginPlay()}}]);
 }
 function beginPlay(){
-  state='play';levelStartL=sq.L;matsHave=0;creatures=[];whales=[];mats=[];parts=[];rings=[];texts=[];inks=[];
+  state='play';levelStartL=sq.L;levelStartStr=sq.str;setSong(level);matsHave=0;creatures=[];whales=[];mats=[];parts=[];rings=[];texts=[];inks=[];
   sq.x=0;sq.y=0;sq.hp=100;sq.en=100;sq.dash=0;sq.inv=1.5;sq.kx=sq.ky=0;
   for(const a of sq.arms)for(const p of a.p){p.x=sq.x-.3*sq.L;p.y=sq.y}
   whaleTimer=LV[level].whale[1];heat=0;predTimer=14;
   cam.view=sq.L*6.5;updateCam(0,true);
   for(let i=0;i<14;i++)spawnCreature(true);
-  $('hud').style.display='block';$('mute').style.display='block';
+  $('hud').style.display='block';$('aud').style.display='flex';
 }
 
 /* ---------- spawning ---------- */
@@ -235,13 +311,13 @@ function spawnWhale(){
   w.hp=w.maxhp;
   for(let i=0;i<14;i++)w.scars.push({x:rnd(.22,.48),y:rnd(-.085,.06),r:rnd(.005,.013),s:Math.random()<.35});
   for(let i=0;i<16;i++)w.wr.push({x:rnd(-.36,.15),y:rnd(-.06,.06),l:rnd(.02,.05)});
-  whales.push(w);toast('Sperm whale clicks nearby…');
+  whales.push(w);toast('Sperm whale clicks nearby…');sfx.whale();
 }
 
 /* ---------- input ---------- */
 let lastTap=0,ltx=0,lty=0;
 cv.addEventListener('pointerdown',e=>{
-  e.preventDefault();
+  e.preventDefault();if(AC&&AC.state!=='running'&&!paused)AC.resume();
   if(state!=='play'||paused)return;
   const now=performance.now(),sx=W/2+(sq.x-cam.x)*ppm,sy=H/2+(sq.y-cam.y)*ppm;
   const a=Math.atan2(e.clientY-sy,e.clientX-sx);
@@ -251,7 +327,7 @@ cv.addEventListener('pointerdown',e=>{
 },{passive:false});
 cv.addEventListener('dblclick',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
-document.addEventListener('visibilitychange',()=>{paused=document.hidden});
+document.addEventListener('visibilitychange',()=>{paused=document.hidden;if(AC){if(paused)AC.suspend();else AC.resume()}});
 
 function dash(a){
   if(sq.dashCd>0)return;
@@ -264,6 +340,7 @@ function dash(a){
 /* ---------- update ---------- */
 function updateCam(dt,snap){
   let near=false;for(const w of whales)if(hyp(w.x-sq.x,w.y-sq.y)<viewR*1.4&&w.st!=='leave')near=true;
+  for(const c of creatures)if(c.body&&hyp(c.x-sq.x,c.y-sq.y)<viewR*1.4)near=true;
   const tv=sq.L*(near?8.5:6.5);
   cam.view=snap?tv:lerp(cam.view,tv,1-Math.exp(-dt*1.5));
   const tx=sq.x+Math.cos(sq.a)*sq.L*.9,ty=sq.y+Math.sin(sq.a)*sq.L*.9;
@@ -272,34 +349,36 @@ function updateCam(dt,snap){
 }
 function damage(n,fromX,fromY,msg){
   if(sq.inv>0)return;
-  sq.hp-=n;sq.inv=1.3;sq.hurt=.5;sq.lastHit=0;hurtFlash=.6;shake=.5;
+  n/=Math.sqrt(sq.str||1);sq.hp-=n;sfx.hurt();sq.inv=1.3;sq.hurt=.5;sq.lastHit=0;hurtFlash=.6;shake=.5;
   const a=Math.atan2(sq.y-fromY,sq.x-fromX);sq.kx=Math.cos(a)*sq.L*4;sq.ky=Math.sin(a)*sq.L*4;
   texts.push({x:sq.x,y:sq.y-sq.L*.3,t:'-'+Math.round(n),c:'#ff6a4d',life:1.2});
   for(let i=0;i<16;i++)inks.push({x:sq.x+rnd(-.1,.1)*sq.L,y:sq.y+rnd(-.1,.1)*sq.L,vx:rnd(-1,1)*sq.L*.8,vy:rnd(-1,1)*sq.L*.8,r:sq.L*rnd(.08,.18),life:rnd(2,3.5),max:3.5});
   if(sq.hp<=0)die(msg);
 }
 function die(msg){
-  state='dead';sq.hp=0;$('hud').style.display='none';$('mute').style.display='none';
-  card(`<p class="k">${LV[level].name} · battle lost</p><h2>Game over</h2><p><b>${msg||'You were eaten'}.</b></p><p>You restart this level from the beginning at ${fmtLen(levelStartL)}, with its materials uncollected.</p><p>Tip: keep the Noise meter low when you are hurt. Strike a hunter just as it lunges for a counter hit.</p><p>Tip: when the clicks turn red and fast, double tap straight into the whale's head to strike first, or double tap sideways to dodge.</p>`,
-    [{t:'Restart level',f:()=>{sq=newSquid(levelStartL);hideCard();beginPlay()}},{t:'Back to title',alt:1,f:()=>{hideCard();showTitle()}}]);
+  state='dead';sq.hp=0;battleTarget=battleI=0;$('hud').style.display='none';$('aud').style.display='none';sfx.over();
+  card(`<p class="k">${LV[level].name} · battle lost</p><h2>Game over</h2><p><b>${msg||'You were eaten'}.</b></p><p>You restart this level from the beginning at ${fmtLen(levelStartL)}, with its materials uncollected.</p><p>Tip: keep the Noise meter low when you are hurt. Strike a hunter just as it lunges, or a whale as its clicks turn red, for a counter hit.</p>`,
+    [{t:'Restart level',f:()=>{sq=newSquid(levelStartL,levelStartStr);hideCard();beginPlay()}},{t:'Back to title',alt:1,f:()=>{hideCard();showTitle()}}]);
 }
 function levelDone(){
-  state='done';$('hud').style.display='none';$('mute').style.display='none';suit=Math.max(suit,level+1);sfx.win();
+  state='done';battleTarget=battleI=0;$('hud').style.display='none';$('aud').style.display='none';suit=Math.max(suit,level+1);sfx.fanfare();
   const l=LV[level];
   if(level===LV.length-1){
-    clearSave();state='win';winT=0;
-    setTimeout(()=>{$('msg').classList.add('end');card(`<p class="k">0 miles to go</p><h2>Welcome to California</h2><p>From a 30 cm hatchling in the abyss to a ${sq.L.toFixed(1)} m colossal squid in a full land suit. The sand is warm, the sun is low, and no sperm whale will ever find you here.</p>`,
-      [{t:'Play again',f:()=>{$('msg').classList.remove('end');hideCard();level=0;suit=0;sq=newSquid(.3);startLevel()}}])},5200);
+    clearSave();state='win';winT=0;setSong(5);
+    setTimeout(()=>{$('msg').classList.add('end');card(`<p class="k">0 miles to go</p><h2>Welcome to California</h2><p>From a 30 cm hatchling in the abyss to a ${sq.L.toFixed(1)} m colossal squid in a full land suit, with strength ×${sq.str.toFixed(2)}. The sand is warm, the sun is low, and no sperm whale will ever find you here.</p>`,
+      [{t:'Play again',f:()=>{$('msg').classList.remove('end');hideCard();level=0;suit=0;sq=newSquid(.3);setSong(0);startLevel()}}])},5200);
     return;
   }
+  const preL=sq.L;sq.L*=1.25;sq.str=Math.min(3,sq.str+.1);setTimeout(()=>sfx.spurt(),900);
   level++;save();
-  card(`<p class="k">${l.name} cleared · ${LV[level].miles.toLocaleString()} miles to California</p><h2>${l.part} built</h2><p>${l.partD}</p><ul>${suitList()}</ul>`,
+  card(`<p class="k">${l.name} cleared · ${LV[level].miles.toLocaleString()} miles to California</p><h2>${l.part} built</h2><p>${l.partD}</p><p><b>Growth spurt:</b> ${fmtLen(preL)} → ${fmtLen(sq.L)} · Strength ×${sq.str.toFixed(2)}</p><ul>${suitList()}</ul>`,
     [{t:'Rise to the '+LV[level].name,f:()=>{hideCard();startLevel()}}]);
 }
 
 function update(dt){
   T+=dt;
-  if(state==='win'){winT+=dt;return}
+  battleI=lerp(battleI,battleTarget,1-Math.exp(-dt*1.5));
+  if(state==='win'){winT+=dt;gullT-=dt;if(gullT<=0){gullT=rnd(3,7);sfx.gull()}return}
   if(state!=='play')return;
   const L=sq.L,lv=LV[level],cruise=L*1.5;
   // squid
@@ -311,20 +390,9 @@ function update(dt){
   sq.dash-=dt;sq.dashCd-=dt;sq.inv-=dt;sq.hurt-=dt;sq.eat-=dt;sq.lastHit+=dt;
   sq.en=Math.min(100,sq.en+16*dt);
   if(sq.lastHit>4)sq.hp=Math.min(100,sq.hp+3*dt);
+  if(sq.hp<30){hbT-=dt;if(hbT<=0){hbT=.95;sfx.heart()}}
   // arms
-  for(const arm of sq.arms){
-    const ca=Math.cos(sq.a),sa=Math.sin(sq.a),flip=ca<0?-1:1;
-    const ax=-.1*L,ay=arm.off*L*flip;
-    arm.p[0].x=sq.x+ax*ca-ay*sa;arm.p[0].y=sq.y+ax*sa+ay*ca;
-    const seg=arm.len*L/arm.n,spread=arm.spread*(sq.dash>0?.25:sq.eat>0?1.8:1);
-    for(let i=1;i<=arm.n;i++){
-      const pr=arm.p[i-1],p=arm.p[i],f=i/arm.n;
-      const back=sq.a+Math.PI+spread*(1-f*.4)+Math.sin(T*(sq.dash>0?9:3)+i*.45+arm.ph)*(.12+.3*f)*(arm.ten?1.2:1);
-      const tx=pr.x+Math.cos(back)*seg,ty=pr.y+Math.sin(back)*seg,k=1-Math.exp(-dt*9);
-      p.x+=(tx-p.x)*k;p.y+=(ty-p.y)*k;
-      const dx=p.x-pr.x,dy=p.y-pr.y,d=hyp(dx,dy)||1;p.x=pr.x+dx/d*seg;p.y=pr.y+dy/d*seg;
-    }
-  }
+  updArms(sq,dt);
   const scx=sq.x+Math.cos(sq.a)*L*.12,scy=sq.y+Math.sin(sq.a)*L*.12,sR=L*.24;
   // creatures
   if(creatures.length<32&&Math.random()<dt*4)spawnCreature(false);
@@ -347,7 +415,7 @@ function update(dt){
     const cr=c.len*RAD[c.s.kind],cd=hyp(c.x-scx,c.y-scy);
     if(cd<sR+cr){
       if(edible){
-        c.dead=1;const old=L;grow(.8*c.len*c.len);sq.hp=Math.min(100,sq.hp+4+c.len/L*8);sq.eat=.35;sfx.eat();
+        c.dead=1;const old=L;grow(1.4*c.len*c.len);sq.hp=Math.min(100,sq.hp+4+c.len/L*8);sq.eat=.35;sfx.eat(c.len/L);
         texts.push({x:c.x,y:c.y,t:'+'+fmtLen(sq.L-old),c:'#9fe7e4',life:1});
         for(let i=0;i<6;i++)parts.push({x:c.x,y:c.y,vx:rnd(-1,1)*c.len,vy:rnd(-1,1)*c.len,life:.6,max:.6,r:c.len*.08,k:'bit'});
       }else if(host&&c.cd<=0&&sq.dash<=0){c.cd=1.6;damage(10+level*2,c.x,c.y,'Bitten by a shark');sfx.bite()}
@@ -388,6 +456,21 @@ function update(dt){
   shake=Math.max(0,shake-dt);hurtFlash=Math.max(0,hurtFlash-dt);
   updateCam(dt);
   if(sq.L>=lv.target&&matsHave>=lv.need)levelDone();
+}
+function updArms(s,dt){
+  const L=s.L,ca=Math.cos(s.a),sa=Math.sin(s.a),flip=ca<0?-1:1,k=1-Math.exp(-dt*9);
+  for(const arm of s.arms){
+    const ax=-.1*L,ay=arm.off*L*flip;
+    arm.p[0].x=s.x+ax*ca-ay*sa;arm.p[0].y=s.y+ax*sa+ay*ca;
+    const seg=arm.len*L/arm.n,spread=arm.spread*(s.dash>0?.25:s.eat>0?1.8:1);
+    for(let i=1;i<=arm.n;i++){
+      const pr=arm.p[i-1],p=arm.p[i],f=i/arm.n;
+      const back=s.a+Math.PI+spread*(1-f*.4)+Math.sin(T*(s.dash>0?9:3)+i*.45+arm.ph)*(.12+.3*f)*(arm.ten?1.2:1);
+      const tx=pr.x+Math.cos(back)*seg,ty=pr.y+Math.sin(back)*seg;
+      p.x+=(tx-p.x)*k;p.y+=(ty-p.y)*k;
+      const dx=p.x-pr.x,dy=p.y-pr.y,d=hyp(dx,dy)||1;p.x=pr.x+dx/d*seg;p.y=pr.y+dy/d*seg;
+    }
+  }
 }
 function updateWhale(w,dt,cruise,scx,scy,sR){
   const dx=sq.x-w.x,dy=sq.y-w.y,d=hyp(dx,dy),toS=Math.atan2(dy,dx);
@@ -431,14 +514,15 @@ function updateWhale(w,dt,cruise,scx,scy,sR){
   if(bd<br+sR){
     if(sq.dash>0&&w.hitCd<=0&&w.st!=='flee'&&w.st!=='leave'){
       const counter=(w.st==='windup'||w.st==='charge')&&along>w.len*.2;
-      const dmg=(16+3*level)*(counter?1.6:1);
+      const dmg=(16+3*level)*(counter?1.6:1)*sq.str;
       w.hp-=dmg;w.hitCd=.5;w.stun=.8;w.flash=.25;w.pat-=1;shake=.3;sfx.hit();
       if(w.st==='charge'||w.st==='windup'){w.st='recover';w.stT=1.6}
       texts.push({x:px,y:py,t:(counter?'Counter! -':'-')+Math.round(dmg),c:'#fff2c0',life:1.2});
       const a=Math.atan2(scy-py,scx-px);sq.kx=Math.cos(a)*sq.L*3;sq.ky=Math.sin(a)*sq.L*3;sq.dash=0;sq.inv=Math.max(sq.inv,.5);
       for(let i=0;i<12;i++)parts.push({x:px,y:py,vx:rnd(-1,1)*sq.L,vy:rnd(-1,1)*sq.L,life:.7,max:.7,r:sq.L*.03,k:'bit'});
       if(w.hp<=0){
-        w.st='flee';sq.hp=Math.min(100,sq.hp+35);grow(sq.L*sq.L*.1);toast('You drove off the sperm whale!');sfx.win();
+        const old=sq.L;w.st='flee';sq.hp=Math.min(100,sq.hp+40);grow(sq.L*sq.L*.35,true);sq.str=Math.min(3,sq.str+.25);toast('You drove off the sperm whale!');sfx.victory();
+        texts.push({x:sq.x,y:sq.y-sq.L*.5,t:`+${fmtLen(sq.L-old)} · Strength ×${sq.str.toFixed(2)}`,c:'#9fe7e4',life:2.2});
         texts.push({x:w.x,y:w.y,t:'Whale defeated',c:'#ffd27a',life:2});
         if(LV[level].mat==='amber'&&matsHave<LV[level].need)mats.push({x:w.x,y:w.y,type:'amber',t:0,drop:1});
       }
@@ -448,23 +532,24 @@ function updateWhale(w,dt,cruise,scx,scy,sR){
 function initPred(c){c.pred=1;c.maxhp=c.hp=35*(c.len/sq.L)+12*level;c.st='stalk';c.stT=0;c.stun=0;c.hitCd=0;c.flash=0;c.give=rnd(25,40)}
 function spawnPredator(){
   const k=PRED[level][Math.random()*PRED[level].length|0],s=SP[k];
-  const len=sq.L*rnd(1.05,1.5),a=rnd(0,TAU),d=viewR*rnd(1.1,1.4);
+  const big=k==='rival',len=sq.L*(big?rnd(2.2,3.2):rnd(1.05,1.5)),a=rnd(0,TAU),d=viewR*rnd(1.1,1.4)+(big?len*.5:0);
   const c={k,s,len,x:sq.x+Math.cos(a)*d,y:sq.y+Math.sin(a)*d,a:a+Math.PI,wa:a+Math.PI,t:0,wf:8,v:0,cd:0,bob:rnd(0,TAU)};
-  initPred(c);creatures.push(c);toast(`A ${s.n} heard you…`);
+  if(big){c.body=newSquid(len);for(const arm of c.body.arms){if(arm.ten)arm.len=1.6;for(const p of arm.p){p.x=c.x;p.y=c.y}}}
+  initPred(c);creatures.push(c);toast(big?`A giant squid ${(len/sq.L).toFixed(1)}× your size is hunting you!`:`A ${s.n} heard you…`);sfx.growl();
 }
 function updatePred(c,dt,cruise,scx,scy,sR,d){
   const toS=Math.atan2(sq.y-c.y,sq.x-c.x),n=c.s.n;
   c.stT-=dt;c.stun-=dt;c.hitCd-=dt;c.flash-=dt;c.give-=dt*(d>sq.L*6?2:heat>60?.4:1);
   let ta=toS,sp=cruise*(.68+heat/700),turn=2.2;
   if(c.st==='stalk'){
-    if(d<c.len*1.1+sq.L*.8&&Math.abs(angDiff(c.a,toS))<.5&&c.stun<=0){c.st='windup';c.stT=.55;sfx.click(.14)}
+    if(d<c.len*1.1+sq.L*.8&&Math.abs(angDiff(c.a,toS))<.5&&c.stun<=0){c.st='windup';c.stT=.55;sfx.warn()}
     if(c.give<=0&&d>viewR*.8)c.st='leave';
   }else if(c.st==='windup'){sp=cruise*.3;turn=3.5;if(c.stT<=0){c.st='lunge';c.stT=.6;c.ca=toS}}
   else if(c.st==='lunge'){
     sp=cruise*(2.1+.08*level);turn=.6;ta=c.ca;
     const hx=c.x+Math.cos(c.a)*c.len*.4,hy=c.y+Math.sin(c.a)*c.len*.4;
     if(hyp(hx-scx,hy-scy)<c.len*.1+sR&&sq.dash<=0&&sq.inv<=0){
-      damage((12+3*level)*clamp(c.len/sq.L,.8,1.6),hx,hy,(c.s.kind==='squid'?'Torn apart by a ':'Killed by a ')+n);sfx.bite();c.st='recover';c.stT=1.2;
+      damage((12+3*level)*clamp(c.len/sq.L,.8,2),hx,hy,(c.s.kind==='squid'?'Torn apart by a ':'Killed by a ')+n);sfx.bite();c.st='recover';c.stT=1.2;
       if(state!=='play')return;
     }
     if(c.stT<=0){c.st='recover';c.stT=1}
@@ -474,25 +559,28 @@ function updatePred(c,dt,cruise,scx,scy,sR,d){
   c.a+=clamp(angDiff(c.a,ta),-turn*dt,turn*dt);
   c.v=lerp(c.v,sp,1-Math.exp(-dt*(c.st==='lunge'?7:3)));
   c.x+=Math.cos(c.a)*c.v*dt;c.y+=Math.sin(c.a)*c.v*dt;c.wf=c.st==='lunge'?16:9;
+  if(c.body){const b=c.body;b.x=c.x;b.y=c.y;b.a=c.a;b.L=c.len;b.dash=c.st==='lunge'?1:0;b.eat=c.st==='windup'?1:0;b.hurt=c.flash>0?.1:0;updArms(b,dt)}
   if(d>viewR*3){c.dead=1;return}
   const ca=Math.cos(c.a),sa=Math.sin(c.a),al=clamp((scx-c.x)*ca+(scy-c.y)*sa,-c.len*.4,c.len*.45);
   const px=c.x+ca*al,py=c.y+sa*al,bd=hyp(scx-px,scy-py),br=c.len*RAD[c.s.kind];
   if(bd>=br+sR)return;
   if(sq.dash>0&&c.hitCd<=0&&c.st!=='flee'&&c.st!=='leave'){
     const counter=c.st==='windup'||c.st==='lunge';
-    const dmg=(18+3*level)*(counter?1.6:1)*clamp(sq.L/c.len,.7,1.3);
+    const dmg=(18+3*level)*(counter?1.6:1)*clamp(sq.L/c.len,.7,1.3)*sq.str;
     c.hp-=dmg;c.hitCd=.45;c.stun=.7;c.flash=.25;shake=.25;sfx.hit();
     if(counter){c.st='recover';c.stT=1.2}
     texts.push({x:px,y:py,t:(counter?'Counter! -':'-')+Math.round(dmg),c:'#fff2c0',life:1.2});
     const a=Math.atan2(scy-py,scx-px);sq.kx=Math.cos(a)*sq.L*3;sq.ky=Math.sin(a)*sq.L*3;sq.dash=0;sq.inv=Math.max(sq.inv,.4);
     for(let i=0;i<12;i++)parts.push({x:px,y:py,vx:rnd(-1,1)*sq.L,vy:rnd(-1,1)*sq.L,life:.7,max:.7,r:sq.L*.03,k:'bit'});
     if(c.hp<=0){
-      c.dead=1;grow(.8*(c.len*.5)**2);sq.hp=Math.min(100,sq.hp+30);sfx.win();toast(`You beat the ${n} and ate it!`);
-      texts.push({x:c.x,y:c.y,t:'Victory',c:'#ffd27a',life:2});
+      const ratio=c.len/sq.L,old=sq.L;c.dead=1;
+      grow((c.len*.55)**2*(1+Math.max(0,ratio-1)),true);sq.str=Math.min(3,sq.str+.08*ratio);sq.hp=Math.min(100,sq.hp+30+15*Math.max(0,ratio-1));sfx.victory();
+      toast(ratio>1.8?`You defeated a ${n} ${ratio.toFixed(1)}× your size!`:`You beat the ${n} and ate it!`);
+      texts.push({x:c.x,y:c.y,t:'Victory',c:'#ffd27a',life:2});texts.push({x:sq.x,y:sq.y-sq.L*.5,t:`+${fmtLen(sq.L-old)} · Strength ×${sq.str.toFixed(2)}`,c:'#9fe7e4',life:2.2});
     }else if(c.hp<c.maxhp*.25&&Math.random()<.5){c.st='flee';toast(`The ${n} retreats`)}
   }else{const a=Math.atan2(scy-py,scx-px);sq.x+=Math.cos(a)*(br+sR-bd);sq.y+=Math.sin(a)*(br+sR-bd)}
 }
-function grow(a2){const t=LV[level].target,k=sq.L>=t?.2:1;sq.L=Math.min(Math.max(sq.L,t*1.15),Math.sqrt(sq.L*sq.L+a2*k))}
+function grow(a2,battle){const t=LV[level].target,cap=t*(battle?1.6:1.3),k=sq.L>=t&&!battle?.35:1;sq.L=Math.max(sq.L,Math.min(cap,Math.sqrt(sq.L*sq.L+a2*k)))}
 function fmtLen(m){return m<1?(m*100).toFixed(1)+' cm':m.toFixed(2)+' m'}
 
 /* ---------- drawing helpers ---------- */
@@ -545,59 +633,62 @@ function drawBG(){
 }
 
 /* ---------- squid ---------- */
-function drawArms(s){
-  const L=s.L;
+const PAL={
+ pl:{fin:'#9e3324',mant:['#4e100c','#a8392a','#d4654c','#b5442f','#5a140f'],hurt:['#eac0b0','#ffe0d4','#eac0b0'],spot:'80,8,6',head:['#5a1610','#b5482f','#6a1a12'],siph:'#8a2a1e',iris:['#5d7f9a','#22384c','#0b141c'],glow:'#7fd6ff',arm:[168,52,38]},
+ en:{fin:'#5e1d44',mant:['#24071c','#6e2450','#a04876','#7a2a58','#2a0719'],hurt:['#f0d0e0','#fff','#f0d0e0'],spot:'40,0,30',head:['#2e0a24','#86305e','#36102a'],siph:'#5a1a40',iris:['#ffcc66','#aa3311','#300'],glow:'#ff3030',arm:[120,48,84]}};
+function drawArms(s,en){
+  const L=s.L,A=(en?PAL.en:PAL.pl).arm;
   for(const arm of s.arms){
     const p=arm.p,n=arm.n;
     const w0=(arm.ten?.022:.036)*L;
     for(let i=1;i<=n;i++){
       const f=i/n;let w=w0*(1-f*.85);
       if(arm.ten&&f>.72)w=w0*(1.25-.6*(f-.72)/.28);
-      ctx.strokeStyle=`rgb(${168+f*50|0},${52+f*55|0},${38+f*45|0})`;ctx.lineWidth=w;ctx.lineCap='round';
+      ctx.strokeStyle=`rgb(${A[0]+f*50|0},${A[1]+f*55|0},${A[2]+f*45|0})`;ctx.lineWidth=w;ctx.lineCap='round';
       ctx.beginPath();ctx.moveTo(p[i-1].x,p[i-1].y);ctx.lineTo(p[i].x,p[i].y);ctx.stroke();
     }
     ctx.fillStyle='rgba(255,210,190,.55)';
     for(let i=2;i<=n;i+=arm.ten?1:2){if(arm.ten&&i/n<.7)continue;ctx.beginPath();ctx.arc(p[i].x,p[i].y,w0*.22,0,TAU);ctx.fill()}
-    if(suit>=5||(state==='win')){const e=p[n];ctx.fillStyle='#b6e04e';ctx.beginPath();ctx.arc(e.x,e.y,w0*.5,0,TAU);ctx.fill()}
+    if(!en&&(suit>=5||state==='win')){const e=p[n];ctx.fillStyle='#b6e04e';ctx.beginPath();ctx.arc(e.x,e.y,w0*.5,0,TAU);ctx.fill()}
   }
 }
-function drawSquidBody(s){
-  const L=s.L;
+function drawSquidBody(s,en){
+  const L=s.L,P=en?PAL.en:PAL.pl,su=en?0:suit;
   orient(s,L);
   const breath=1+.05*Math.sin(T*5)-(s.dash>0?.12:0),flap=.12*(1+.3*Math.sin(T*(s.dash>0?14:4)));
   ctx.globalAlpha=s.inv>0&&s.hurt<=0?(.65+.35*Math.sin(T*30)):1;
   // fins
-  ctx.fillStyle='#9e3324';
+  ctx.fillStyle=P.fin;
   for(const sgn of[-1,1]){ctx.beginPath();ctx.moveTo(.48,0);ctx.bezierCurveTo(.46,sgn*flap*.9,.36,sgn*flap*1.15,.26,sgn*.05);ctx.lineTo(.3,0);ctx.closePath();ctx.fill()}
   // mantle
   ctx.save();ctx.scale(1,breath);
   ctx.beginPath();ctx.moveTo(.49,0);ctx.bezierCurveTo(.48,-.05,.39,-.086,.25,-.089);ctx.bezierCurveTo(.12,-.091,.04,-.083,0,-.07);ctx.lineTo(0,.07);
   ctx.bezierCurveTo(.04,.083,.12,.091,.25,.089);ctx.bezierCurveTo(.39,.086,.48,.05,.49,0);ctx.closePath();
-  ctx.fillStyle=lg(-.09,.09,s.hurt>0?['#eac0b0','#ffe0d4','#eac0b0']:['#4e100c','#a8392a','#d4654c','#b5442f','#5a140f']);ctx.fill();
+  ctx.fillStyle=lg(-.09,.09,s.hurt>0?P.hurt:P.mant);ctx.fill();
   ctx.save();ctx.clip();
-  for(const sp of s.spots){ctx.fillStyle=`rgba(80,8,6,${.35+.3*Math.sin(T*2.2+sp.p)})`;ctx.beginPath();ctx.arc(sp.x,sp.y,sp.r*(1+.4*Math.sin(T*3+sp.p)),0,TAU);ctx.fill()}
+  for(const sp of s.spots){ctx.fillStyle=`rgba(${P.spot},${.35+.3*Math.sin(T*2.2+sp.p)})`;ctx.beginPath();ctx.arc(sp.x,sp.y,sp.r*(1+.4*Math.sin(T*3+sp.p)),0,TAU);ctx.fill()}
   const sh=ctx.createLinearGradient(.49,0,0,0);sh.addColorStop(0,'rgba(255,200,180,.18)');sh.addColorStop(1,'rgba(30,0,0,.25)');ctx.fillStyle=sh;ctx.fillRect(0,-.1,.5,.2);
   ctx.fillStyle='rgba(255,230,220,.18)';ctx.beginPath();ctx.ellipse(.25,-.045,.2,.012,0,0,TAU);ctx.fill();
   ctx.restore();
-  if(suit>=2){ctx.strokeStyle='#c99a3a';ctx.lineWidth=.012;for(const x of[.1,.22,.34]){ctx.beginPath();ctx.moveTo(x,-.088);ctx.quadraticCurveTo(x+.02,0,x,.088);ctx.stroke();ctx.fillStyle='#ffe09a';ctx.beginPath();ctx.arc(x+.012,-.05,.005,0,TAU);ctx.arc(x+.012,.05,.005,0,TAU);ctx.fill()}}
-  if(suit>=4){ctx.fillStyle='rgba(90,200,255,.22)';ctx.beginPath();ctx.ellipse(.22,-.02,.2,.06,0,0,TAU);ctx.fill()}
+  if(su>=2){ctx.strokeStyle='#c99a3a';ctx.lineWidth=.012;for(const x of[.1,.22,.34]){ctx.beginPath();ctx.moveTo(x,-.088);ctx.quadraticCurveTo(x+.02,0,x,.088);ctx.stroke();ctx.fillStyle='#ffe09a';ctx.beginPath();ctx.arc(x+.012,-.05,.005,0,TAU);ctx.arc(x+.012,.05,.005,0,TAU);ctx.fill()}}
+  if(su>=4){ctx.fillStyle='rgba(90,200,255,.22)';ctx.beginPath();ctx.ellipse(.22,-.02,.2,.06,0,0,TAU);ctx.fill()}
   ctx.restore();
   // siphon
-  ctx.fillStyle='#8a2a1e';ctx.beginPath();ctx.moveTo(.02,.05);ctx.lineTo(-.06,.07);ctx.lineTo(-.06,.045);ctx.closePath();ctx.fill();
+  ctx.fillStyle=P.siph;ctx.beginPath();ctx.moveTo(.02,.05);ctx.lineTo(-.06,.07);ctx.lineTo(-.06,.045);ctx.closePath();ctx.fill();
   // head
-  ctx.fillStyle=lg(-.07,.07,['#5a1610','#b5482f','#6a1a12']);ctx.beginPath();ctx.ellipse(-.045,0,.068,.062,0,0,TAU);ctx.fill();
+  ctx.fillStyle=lg(-.07,.07,P.head);ctx.beginPath();ctx.ellipse(-.045,0,.068,.062,0,0,TAU);ctx.fill();
   // eye
   const er=.031;
   ctx.fillStyle='#1a0504';ctx.beginPath();ctx.arc(-.04,-.006,er*1.15,0,TAU);ctx.fill();
-  const ig=ctx.createRadialGradient(-.043,-.009,0,-.04,-.006,er);ig.addColorStop(0,'#5d7f9a');ig.addColorStop(.6,'#22384c');ig.addColorStop(1,'#0b141c');
+  const ig=ctx.createRadialGradient(-.043,-.009,0,-.04,-.006,er);ig.addColorStop(0,P.iris[0]);ig.addColorStop(.6,P.iris[1]);ig.addColorStop(1,P.iris[2]);
   ctx.fillStyle=ig;ctx.beginPath();ctx.arc(-.04,-.006,er,0,TAU);ctx.fill();
   ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(-.04,-.006,er*.55,er*.35,0,0,TAU);ctx.fill();
   ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(-.048,-.016,er*.22,0,TAU);ctx.fill();
-  if(suit>=3){ctx.fillStyle='rgba(255,200,80,.32)';ctx.beginPath();ctx.arc(-.04,-.006,er*1.35,0,TAU);ctx.fill()}
-  if(suit>=1){ctx.strokeStyle='rgba(200,240,255,.7)';ctx.lineWidth=.006;ctx.fillStyle='rgba(180,230,255,.12)';ctx.beginPath();ctx.arc(-.05,0,.105,0,TAU);ctx.fill();ctx.stroke();
+  if(su>=3){ctx.fillStyle='rgba(255,200,80,.32)';ctx.beginPath();ctx.arc(-.04,-.006,er*1.35,0,TAU);ctx.fill()}
+  if(su>=1){ctx.strokeStyle='rgba(200,240,255,.7)';ctx.lineWidth=.006;ctx.fillStyle='rgba(180,230,255,.12)';ctx.beginPath();ctx.arc(-.05,0,.105,0,TAU);ctx.fill();ctx.stroke();
     ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=.008;ctx.beginPath();ctx.arc(-.05,0,.085,-2.4,-1.6);ctx.stroke()}
   ctx.globalAlpha=1;ctx.restore();
-  const [ex,ey]=toW(s,L,-.04,.03);glow(ex,ey,L*.06,'#7fd6ff',.55+.25*Math.sin(T*2));
+  const [ex,ey]=toW(s,L,-.04,.03);glow(ex,ey,L*(en?.09:.06),P.glow,.55+.25*Math.sin(T*2));
 }
 
 /* ---------- creatures ---------- */
@@ -633,6 +724,7 @@ function drawFishBody(s,c,hh,shark){
 }
 function drawCreature(c){
   const s=c.s,len=c.len;
+  if(c.body){drawArms(c.body,1);drawSquidBody(c.body,1);return}
   if(s.kind==='jelly'){
     const p=1+.12*Math.sin(c.t*2.5+c.bob);
     ctx.save();ctx.translate(c.x,c.y);ctx.scale(len,len);
@@ -830,19 +922,19 @@ function drawHUDcanvas(){
 let hudCache='';
 function updateHUD(){
   const l=LV[level];
-  const key=[level,Math.round(sq.hp),Math.round(sq.en),Math.round(heat),sq.L.toFixed(3),matsHave].join();
+  const key=[level,sq.str.toFixed(2),Math.round(sq.hp),Math.round(sq.en),Math.round(heat),sq.L.toFixed(3),matsHave].join();
   if(key!==hudCache){
     hudCache=key;
     $('lvl').innerHTML=`${level+1}. ${l.name}<small>${l.depth}</small>`;
     $('miles').innerHTML=`<b>${l.miles.toLocaleString()} mi</b>to California`;
     $('hpb').style.width=clamp(sq.hp,0,100)+'%';$('enb').style.width=sq.en+'%';$('nzb').style.width=heat+'%';$('nz').classList.toggle('hot',heat>70);
     const gs=$('gSize');gs.textContent=`Size ${fmtLen(sq.L)} / ${l.target} m`;gs.className='goal'+(sq.L>=l.target?' ok':'');
-    const gm=$('gMat');gm.textContent=`${MAT[l.mat].pl} ${Math.min(matsHave,l.need)} / ${l.need}`;gm.className='goal'+(matsHave>=l.need?' ok':'');
+    const gm=$('gMat');gm.textContent=`${MAT[l.mat].pl} ${Math.min(matsHave,l.need)} / ${l.need}`;gm.className='goal'+(matsHave>=l.need?' ok':'');$('gStr').textContent=`Strength ×${sq.str.toFixed(2)}`;
   }
   let eng=null,ed=1e9;
   for(const w of whales){const dd=hyp(w.x-sq.x,w.y-sq.y);if(w.st!=='leave'&&w.st!=='flee'&&dd<viewR*1.3&&dd<ed){ed=dd;eng=w}}
   for(const c of creatures){const dd=hyp(c.x-sq.x,c.y-sq.y);if(c.pred&&c.st!=='leave'&&c.st!=='flee'&&dd<viewR&&dd<ed){ed=dd;eng=c}}
-  $('boss').style.display=eng?'block':'none';
+  battleTarget=eng?1:0;$('boss').style.display=eng?'block':'none';
   if(eng){$('bossb').style.width=clamp(eng.hp/eng.maxhp*100,0,100)+'%';const nm=eng.s?eng.s.n:'sperm whale';if($('bossN').textContent!==nm.toUpperCase())$('bossN').textContent=nm.toUpperCase()}
 }
 
@@ -924,10 +1016,10 @@ function loop(now){
 }
 requestAnimationFrame(loop);
 
-function showTitle(){state='title';$('hud').style.display='none';$('mute').style.display='none';$('title').classList.add('on');const s=load();$('contBtn').style.display=s&&s.level>0?'block':'none'}
-$('startBtn').onclick=()=>{initAudio();$('title').classList.remove('on');level=0;suit=0;sq=newSquid(.3);startLevel()};
-$('contBtn').onclick=()=>{initAudio();const s=load();$('title').classList.remove('on');level=clamp(s.level,0,LV.length-1);suit=s.suit||level;sq=newSquid(s.L||.3);startLevel()};
-window.__game={get heat(){return heat},set spd(v){SPD=v},steer(a,d){sq.ta=a;if(d)dash(a)},get mats(){return mats},get level(){return level},get state(){return state},get sq(){return sq},get whales(){return whales},get creatures(){return creatures},setLevel(l){level=l},win(){level=4;sq.L=13;matsHave=9}};
+function showTitle(){state='title';$('hud').style.display='none';$('aud').style.display='none';$('title').classList.add('on');const s=load();$('contBtn').style.display=s&&s.level>0?'block':'none'}
+$('startBtn').onclick=()=>{initAudio();sfx.ui();setSong(0);$('title').classList.remove('on');level=0;suit=0;sq=newSquid(.3);startLevel()};
+$('contBtn').onclick=()=>{initAudio();const s=load();$('title').classList.remove('on');level=clamp(s.level,0,LV.length-1);suit=s.suit||level;sq=newSquid(s.L||.3,s.str||1);setSong(clamp(s.level,0,4));startLevel()};
+window.__game={giant(){const o=PRED[level];PRED[level]=['rival'];spawnPredator();PRED[level]=o},get battle(){return battleI},get audio(){return AC&&AC.state},get heat(){return heat},set spd(v){SPD=v},steer(a,d){sq.ta=a;if(d)dash(a)},get mats(){return mats},get level(){return level},get state(){return state},get sq(){return sq},get whales(){return whales},get creatures(){return creatures},setLevel(l){level=l},win(){level=4;sq.L=13;matsHave=9}};
 }
 </script>
 </body>
